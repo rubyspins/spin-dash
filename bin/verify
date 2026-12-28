@@ -4,6 +4,8 @@
 require "fileutils"
 require "open3"
 require "rbconfig"
+require "socket"
+require "tmpdir"
 
 ROOT = File.expand_path("..", __dir__)
 Dir.chdir(ROOT)
@@ -24,6 +26,31 @@ def output(*command)
   result
 end
 
+def with_redis
+  port = TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }
+  Dir.mktmpdir("spin-dash-redis") do |directory|
+    log = File.join(directory, "redis.log")
+    pid = Process.spawn("redis-server", "--bind", "127.0.0.1", "--port", port.to_s,
+                        "--save", "", "--appendonly", "no", "--dir", directory, out: log, err: [:child, :out])
+    begin
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+      loop do
+        begin
+          TCPSocket.open("127.0.0.1", port) { |socket| socket.close }
+          break
+        rescue Errno::ECONNREFUSED
+          abort File.read(log) if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+          sleep 0.05
+        end
+      end
+      yield "redis://127.0.0.1:#{port}/0"
+    ensure
+      Process.kill("TERM", pid)
+      Process.wait(pid)
+    end
+  end
+end
+
 road = dependency("spin-road", "ROAD_SRC")
 require File.join(road, "lib", "road", "version")
 
@@ -33,22 +60,25 @@ version = output(spinel, "--version")
 abort "Expected Spinel #{Road::SPINEL}, got #{version.strip}" unless version.include?(Road::SPINEL[0, 10])
 
 jobs = dependency("spin-jobs", "JOBS_SRC")
+kick = dependency("spin-kick", "KICK_SRC")
 off = dependency("spin-off", "SPINOFF_SRC")
-includes = [ROOT, road, jobs, off].flat_map { |path| ["-I", File.join(path, "lib")] }
-signatures = [road, jobs, off, ROOT].flat_map { |path| ["-I", File.join(path, "sig")] }
+includes = [ROOT, road, jobs, kick, off].flat_map { |path| ["-I", File.join(path, "lib")] }
+signatures = [road, jobs, kick, off, ROOT].flat_map { |path| ["-I", File.join(path, "sig")] }
 run("rbs", *signatures, "validate")
 FileUtils.mkdir_p("build/test")
 
 test = "test/spin_dash_test.rb"
 native = "build/test/spin_dash_test"
 expected = File.read("test/spin_dash_test.expected")
-ruby_output = output(RbConfig.ruby, *includes, test)
-abort "Unexpected CRuby output: #{ruby_output.inspect}" unless ruby_output == expected
+with_redis do |url|
+  ruby_output = output(RbConfig.ruby, *includes, test, url, "ruby")
+  abort "Unexpected CRuby output: #{ruby_output.inspect}" unless ruby_output == expected
 
-run(spinel, "--strict-require", "--rbs", "sig", "--strict-rbs", "--cc=#{ENV.fetch("CC", "cc")} -DSP_RBS_CHECK",
-    *includes, test, "-o", native)
-native_output = output(File.expand_path(native))
-abort "Unexpected native output: #{native_output.inspect}" unless native_output == expected
-puts native_output
+  run(spinel, "--strict-require", "--rbs", "sig", "--strict-rbs", "--cc=#{ENV.fetch("CC", "cc")} -DSP_RBS_CHECK",
+      *includes, test, "-o", native)
+  native_output = output(File.expand_path(native), url, "native")
+  abort "Unexpected native output: #{native_output.inspect}" unless native_output == expected
+  puts native_output
+end
 
 run("gem", "build", "spin-dash.gemspec", "--output", "build/spin-dash.gem")

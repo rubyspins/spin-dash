@@ -6,5 +6,6 @@ gemspec
 
 group :test do
   gem "spin-jobs", "~> 0.3.2"
+  gem "spin-kick", "~> 0.1.0"
   gem "spin-off", "~> 0.14.0"
 end

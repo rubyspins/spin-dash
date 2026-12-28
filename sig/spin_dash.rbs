@@ -9,3 +9,20 @@ module SpinDash
   class App < ::Road
   end
 end
+
+module SpinDash
+  LIMIT: Integer
+
+  class Job
+    attr_reader id: String
+    attr_reader key: String
+    attr_reader handler: String
+    attr_reader state: String
+    attr_reader attempts: Integer
+    attr_reader max_attempts: Integer
+    attr_reader run_at: Integer
+
+    def self.from_info: (untyped info) -> Job
+    def initialize: (String id, String key, String handler, String state, Integer attempts, Integer max_attempts, Integer run_at) -> void
+  end
+end

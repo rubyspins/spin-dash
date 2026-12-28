@@ -28,4 +28,5 @@ jobs:
           make -C "$RUNNER_TEMP/spinel" deps
           make -C "$RUNNER_TEMP/spinel" -j"$(nproc)"
           echo "SPINEL_ROOT=$RUNNER_TEMP/spinel" >> "$GITHUB_ENV"
+      - run: sudo apt-get update && sudo apt-get install -y redis-server
       - run: bundle exec bin/verify

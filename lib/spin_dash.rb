@@ -2,6 +2,7 @@
 
 require "road"
 require_relative "spin_dash/version"
+require_relative "spin_dash/job"
 
 module SpinDash
   @adapter = nil
