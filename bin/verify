@@ -1,0 +1,54 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "open3"
+require "rbconfig"
+
+ROOT = File.expand_path("..", __dir__)
+Dir.chdir(ROOT)
+
+def dependency(name, override)
+  ENV.fetch(override) { Gem::Specification.find_by_name(name).full_gem_path }
+end
+
+def run(*command)
+  puts "$ #{command.join(" ")}"
+  abort "Verification failed" unless system(*command)
+end
+
+def output(*command)
+  puts "$ #{command.join(" ")}"
+  result, status = Open3.capture2(*command)
+  abort "Verification failed" unless status.success?
+  result
+end
+
+road = dependency("spin-road", "ROAD_SRC")
+require File.join(road, "lib", "road", "version")
+
+spinel_root = ENV["SPINEL_ROOT"]
+spinel = spinel_root ? File.join(File.expand_path(spinel_root), "bin", "spinel") : "spinel"
+version = output(spinel, "--version")
+abort "Expected Spinel #{Road::SPINEL}, got #{version.strip}" unless version.include?(Road::SPINEL[0, 10])
+
+jobs = dependency("spin-jobs", "JOBS_SRC")
+off = dependency("spin-off", "SPINOFF_SRC")
+includes = [ROOT, road, jobs, off].flat_map { |path| ["-I", File.join(path, "lib")] }
+signatures = [road, jobs, off, ROOT].flat_map { |path| ["-I", File.join(path, "sig")] }
+run("rbs", *signatures, "validate")
+FileUtils.mkdir_p("build/test")
+
+test = "test/spin_dash_test.rb"
+native = "build/test/spin_dash_test"
+expected = File.read("test/spin_dash_test.expected")
+ruby_output = output(RbConfig.ruby, *includes, test)
+abort "Unexpected CRuby output: #{ruby_output.inspect}" unless ruby_output == expected
+
+run(spinel, "--strict-require", "--rbs", "sig", "--strict-rbs", "--cc=#{ENV.fetch("CC", "cc")} -DSP_RBS_CHECK",
+    *includes, test, "-o", native)
+native_output = output(File.expand_path(native))
+abort "Unexpected native output: #{native_output.inspect}" unless native_output == expected
+puts native_output
+
+run("gem", "build", "spin-dash.gemspec", "--output", "build/spin-dash.gem")

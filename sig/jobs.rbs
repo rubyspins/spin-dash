@@ -1,0 +1,8 @@
+module SpinDash
+  class Jobs
+    @queue: ::SpinJobs::Queue
+
+    def initialize: (::SpinJobs::Queue queue) -> void
+    def counts: () -> Hash[untyped, untyped]
+  end
+end

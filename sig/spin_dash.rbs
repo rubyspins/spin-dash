@@ -1,0 +1,11 @@
+module SpinDash
+  VERSION: String
+
+  def self.setup: (untyped adapter) ?{ () -> bool } -> nil
+  def self.configured?: () -> bool
+  def self.allowed?: () -> bool
+  def self.adapter: () -> untyped
+
+  class App < ::Road
+  end
+end
