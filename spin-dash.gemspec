@@ -9,10 +9,16 @@ Gem::Specification.new do |spec|
   spec.summary = "A job queue dashboard for Road apps"
   spec.description = "Mount a job queue dashboard behind your Road app’s login check."
   spec.license = "MIT"
+  spec.homepage = "https://github.com/rubyspins/spin-dash"
+  spec.metadata = {
+    "source_code_uri" => spec.homepage,
+    "changelog_uri" => "#{spec.homepage}/blob/main/CHANGELOG.md"
+  }
   spec.required_ruby_version = ">= 3.3"
 
   # Explicit file list works before the first git commit and ships both require spellings.
   spec.files = [
+    "CHANGELOG.md",
     "LICENSE",
     "README.md",
     "spin.toml",
