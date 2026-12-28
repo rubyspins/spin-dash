@@ -18,12 +18,12 @@ module SpinDash
     def list(state)
       return [] if state == "done"
 
-      queue.list(state, LIMIT, reveal: false).map { |info| Job.from_info(info) }
+      queue.list(state, LIMIT, reveal: false).map { |info| Job.new(info) }
     end
 
     def info(id)
       found = queue.info(id, reveal: false)
-      Job.from_info(found) if found
+      Job.new(found) if found
     end
 
     def retry_failed(id) = queue.retry_failed(id)

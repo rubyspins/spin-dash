@@ -22,7 +22,6 @@ module SpinDash
     attr_reader max_attempts: Integer
     attr_reader run_at: Integer
 
-    def self.from_info: (untyped info) -> Job
-    def initialize: (String id, String key, String handler, String state, Integer attempts, Integer max_attempts, Integer run_at) -> void
+    def initialize: (untyped info) -> void
   end
 end

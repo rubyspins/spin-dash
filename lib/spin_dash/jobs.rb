@@ -16,7 +16,7 @@ module SpinDash
     def dismiss_note? = true
 
     def list(state)
-      queue.list(state, LIMIT, reveal: false).map { |info| Job.from_info(info) }
+      queue.list(state, LIMIT, reveal: false).map { |info| Job.new(info) }
     end
 
     def info(id)
@@ -24,7 +24,7 @@ module SpinDash
       return nil if number.nil?
 
       found = queue.info(number, reveal: false)
-      Job.from_info(found) if found
+      Job.new(found) if found
     end
 
     def retry_failed(id)
