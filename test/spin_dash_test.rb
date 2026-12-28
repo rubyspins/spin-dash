@@ -3,6 +3,7 @@
 require "spin_dash"
 require "spin_dash/jobs"
 require "spin_dash/kick"
+require "spinoff/postgres"
 
 class Host < Road
   sessions secret: "dashboard test session secret, at least 32 bytes"
@@ -146,43 +147,47 @@ status(request("HEAD", "/staff/tools/jobs", "state=failed"), 503)
 status(request("POST", "/ops"), 503)
 puts "Unconfigured dashboard fails closed on every method"
 
-db = Spinoff.sqlite(":memory:")
-SpinJobs.install(db)
-jobs = SpinJobs::Queue.new(db)
-jobs_adapter = SpinDash::Jobs.new(jobs)
-begin
-  SpinDash.setup(jobs_adapter)
-  raise "expected ArgumentError for missing login"
-rescue ArgumentError => error
-  expect(error.message == "SpinDash requires a login check", "wrong setup error")
+def check_spin_jobs(db, backend)
+  SpinJobs.install(db)
+  jobs = SpinJobs::Queue.new(db)
+  jobs_adapter = SpinDash::Jobs.new(jobs)
+  begin
+    SpinDash.setup(jobs_adapter)
+    raise "expected ArgumentError for missing login"
+  rescue ArgumentError => error
+    expect(error.message == "SpinDash requires a login check", "wrong setup error")
+  end
+
+  jobs_id = seed(jobs)
+  calls = 0
+  jobs_provider = SpinDash::Jobs.new do
+    calls += 1
+    jobs
+  end
+  SpinDash.setup(jobs_provider) { Host.header("x-operator") == "ada" }
+  expect(calls == 0, "provider reached at boot")
+  status(request("GET", "/ops", "", "X-Operator: guest"), 403)
+  expect(calls == 0, "refusal accessed queue")
+  expect(!jobs_provider.info("1oops") && !jobs_provider.retry_failed("1oops"), "partial integer id accepted")
+  expect(!jobs_provider.info("9223372036854775808"), "out-of-range integer id accepted")
+  expect(calls == 0, "invalid id accessed queue")
+  check_dashboard("/ops", jobs, jobs_id, true)
+  expect(jobs_provider.list("done").first.id == jobs_id, "finished job was not retained")
+  expect(db.single_value("SELECT last_error FROM spin_jobs WHERE id = ?", [jobs_id.to_i]) == "verified", "dismiss note was not stored")
+
+  51.times do |i|
+    jobs.enqueue("extra-#{i}", "wait", "{}", run_at_ms: jobs.clock.now_ms + 60_000)
+  end
+  expect(jobs_provider.list("pending").size == 50, "list exceeded the limit")
+  response = request("GET", "/staff/tools/jobs", "state=pending", ADMIN)
+  status(response, 200)
+  expect(response.scan('href="?id=').length == 50, "list did not render exactly 50 jobs")
+  db.close
+  puts "SpinJobs #{backend} HTTP, escaping, CSRF, state changes, and list limit passed"
 end
 
-jobs_id = seed(jobs)
-calls = 0
-jobs_provider = SpinDash::Jobs.new do
-  calls += 1
-  jobs
-end
-SpinDash.setup(jobs_provider) { Host.header("x-operator") == "ada" }
-expect(calls == 0, "provider reached at boot")
-status(request("GET", "/ops", "", "X-Operator: guest"), 403)
-expect(calls == 0, "refusal accessed queue")
-expect(!jobs_provider.info("1oops") && !jobs_provider.retry_failed("1oops"), "partial integer id accepted")
-expect(!jobs_provider.info("9223372036854775808"), "out-of-range integer id accepted")
-expect(calls == 0, "invalid id accessed queue")
-check_dashboard("/ops", jobs, jobs_id, true)
-expect(jobs_provider.list("done").first.id == jobs_id, "finished job was not retained")
-expect(db.single_value("SELECT last_error FROM spin_jobs WHERE id = ?", [jobs_id.to_i]) == "verified", "dismiss note was not stored")
-
-51.times do |i|
-  jobs.enqueue("extra-#{i}", "wait", "{}", run_at_ms: jobs.clock.now_ms + 60_000)
-end
-expect(jobs_provider.list("pending").size == 50, "list exceeded the limit")
-response = request("GET", "/staff/tools/jobs", "state=pending", ADMIN)
-status(response, 200)
-expect(response.scan('href="?id=').length == 50, "list did not render exactly 50 jobs")
-db.close
-puts "SpinJobs HTTP, escaping, CSRF, state changes, and list limit passed"
+check_spin_jobs(Spinoff.sqlite(":memory:"), "SQLite")
+check_spin_jobs(Spinoff.postgres(ARGV.fetch(2)), "PostgreSQL")
 
 redis = SpinKick.connect(ARGV.fetch(0))
 kick = SpinKick::Queue.new(redis, namespace: "spin_dash_#{ARGV.fetch(1)}")

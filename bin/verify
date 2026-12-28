@@ -5,6 +5,7 @@ require "fileutils"
 require "open3"
 require "rbconfig"
 require "rubygems/package"
+require "shellwords"
 require "socket"
 require "tmpdir"
 
@@ -56,13 +57,40 @@ def with_redis
   end
 end
 
+def with_postgres
+  bindir = ENV.fetch("PG_BINDIR") { output("pg_config", "--bindir").strip }
+  Dir.mktmpdir("spin-dash-pg", "/tmp") do |directory|
+    cluster = File.join(directory, "data")
+    pg_ctl = File.join(bindir, "pg_ctl")
+    role = "spin_dash"
+    run(File.join(bindir, "initdb"), "-D", cluster, "--auth=trust", "--username=#{role}",
+        "--no-locale", "--encoding=UTF8", "--no-instructions")
+    # The server accepts only local socket connections inside this private directory.
+    options = "-k #{Shellwords.escape(directory)} -p 5432 -c listen_addresses= -c unix_socket_permissions=0700"
+    run(pg_ctl, "-D", cluster, "-l", File.join(directory, "postgres.log"), "-o", options, "-w", "start")
+    begin
+      %w[spin_dash_ruby spin_dash_native].each do |database|
+        run(File.join(bindir, "createdb"), "-h", directory, "-p", "5432", "-U", role, database)
+      end
+      yield "host=#{directory} port=5432 user=#{role}"
+    ensure
+      run(pg_ctl, "-D", cluster, "-m", "fast", "-w", "stop")
+    end
+  end
+end
+
 road = dependency("spin-road", "ROAD_SRC")
 require File.join(road, "lib", "road", "version")
 
 spinel_root = ENV["SPINEL_ROOT"]
 spinel = spinel_root ? File.join(File.expand_path(spinel_root), "bin", "spinel") : "spinel"
 version = output(spinel, "--version")
-abort "Expected Spinel #{Road::SPINEL}, got #{version.strip}" unless version.include?(Road::SPINEL[0, 10])
+reported_revision = version[/\(([0-9a-f]{8,40})\)/, 1]
+abort "Expected Spinel #{Road::SPINEL}, got #{version.strip}" unless reported_revision && Road::SPINEL.start_with?(reported_revision)
+if spinel_root
+  revision = output("git", "-C", spinel_root, "rev-parse", "HEAD").strip
+  abort "Expected Spinel checkout #{Road::SPINEL}, got #{revision}" unless revision == Road::SPINEL
+end
 
 jobs = dependency("spin-jobs", "JOBS_SRC")
 kick = dependency("spin-kick", "KICK_SRC")
@@ -76,15 +104,19 @@ test = "test/spin_dash_test.rb"
 native = "build/test/spin_dash_test"
 FileUtils.rm_f(native)
 expected = File.read("test/spin_dash_test.expected")
-with_redis do |url|
-  ruby_output = output(RbConfig.ruby, *includes, test, url, "ruby")
-  abort "Unexpected CRuby output: #{ruby_output.inspect}" unless ruby_output == expected
+pg_libdir = output("pg_config", "--libdir").strip
+run(spinel, "--link", "-L#{pg_libdir}", "--strict-require", "--rbs", "sig", "--strict-rbs", "--cc=#{ENV.fetch("CC", "cc")} -DSP_RBS_CHECK",
+    *includes, test, "-o", native)
 
-  run(spinel, "--strict-require", "--rbs", "sig", "--strict-rbs", "--cc=#{ENV.fetch("CC", "cc")} -DSP_RBS_CHECK",
-      *includes, test, "-o", native)
-  native_output = output(File.expand_path(native), url, "native")
-  abort "Unexpected native output: #{native_output.inspect}" unless native_output == expected
-  puts native_output
+with_postgres do |pg|
+  with_redis do |url|
+    ruby_output = output(RbConfig.ruby, *includes, test, url, "ruby", "#{pg} dbname=spin_dash_ruby")
+    abort "Unexpected CRuby output: #{ruby_output.inspect}" unless ruby_output == expected
+
+    native_output = output(File.expand_path(native), url, "native", "#{pg} dbname=spin_dash_native")
+    abort "Unexpected native output: #{native_output.inspect}" unless native_output == expected
+    puts native_output
+  end
 end
 
 artifact = "build/spin-dash.gem"

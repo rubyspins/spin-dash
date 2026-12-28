@@ -5,6 +5,7 @@ source "https://rubygems.org"
 gemspec
 
 group :test do
+  gem "pg", "~> 1.5"
   gem "spin-jobs", "~> 0.3.2"
   gem "spin-kick", "~> 0.1.0"
   gem "spin-off", "~> 0.14.0"
