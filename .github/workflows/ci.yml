@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: sudo apt-get update && sudo apt-get install -y libpq-dev postgresql redis-server shellcheck
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+      - run: PATH="$(go env GOPATH)/bin:$PATH" bin/lint
+      - name: Build Road’s pinned Spinel
+        run: |
+          revision=$(bundle exec ruby -rroad/version -e 'puts Road::SPINEL')
+          repo=$(bundle exec ruby -rroad/version -e 'puts Road::SPINEL_REPO')
+          git init "$RUNNER_TEMP/spinel"
+          git -C "$RUNNER_TEMP/spinel" fetch --depth 1 "$repo" "$revision"
+          git -C "$RUNNER_TEMP/spinel" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/spinel" rev-parse HEAD)" = "$revision"
+          make -C "$RUNNER_TEMP/spinel" deps
+          make -C "$RUNNER_TEMP/spinel" -j"$(nproc)"
+          echo "SPINEL_ROOT=$RUNNER_TEMP/spinel" >> "$GITHUB_ENV"
+      - run: bundle exec bin/verify

@@ -1,0 +1,146 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "open3"
+require "rbconfig"
+require "rubygems/package"
+require "shellwords"
+require "socket"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+Dir.chdir(ROOT)
+
+def dependency(name, override) = ENV.fetch(override) { Gem::Specification.find_by_name(name).full_gem_path }
+
+def run(*command)
+  puts "$ #{command.join(" ")}"
+  stdout, stderr, status = Open3.capture3(*command)
+  $stdout.write(stdout)
+  $stderr.write(stderr)
+  abort "Verification failed" unless status.success?
+  abort "Spinel must have its RBS extractor" if stderr.include?("spinel_rbs_extract was not found")
+end
+
+def output(*command)
+  puts "$ #{command.join(" ")}"
+  result, status = Open3.capture2(*command)
+  abort "Verification failed" unless status.success?
+  result
+end
+
+def with_redis
+  port = TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }
+  Dir.mktmpdir("spin-dash-redis") do |directory|
+    log = File.join(directory, "redis.log")
+    pid = Process.spawn("redis-server", "--bind", "127.0.0.1", "--port", port.to_s,
+      "--save", "", "--appendonly", "no", "--dir", directory, out: log, err: %i[child out])
+    begin
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+      loop do
+        TCPSocket.open("127.0.0.1", port, &:close)
+        break
+      rescue Errno::ECONNREFUSED
+        abort File.read(log) if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+        sleep 0.05
+      end
+      yield "redis://127.0.0.1:#{port}/0"
+    ensure
+      Process.kill("TERM", pid)
+      Process.wait(pid)
+    end
+  end
+end
+
+def with_postgres
+  bindir = ENV.fetch("PG_BINDIR") { output("pg_config", "--bindir").strip }
+  Dir.mktmpdir("spin-dash-pg", "/tmp") do |directory|
+    cluster = File.join(directory, "data")
+    pg_ctl = File.join(bindir, "pg_ctl")
+    role = "spin_dash"
+    run(File.join(bindir, "initdb"), "-D", cluster, "--auth=trust", "--username=#{role}",
+      "--no-locale", "--encoding=UTF8", "--no-instructions")
+    # The server accepts only local socket connections inside this private directory.
+    options = "-k #{Shellwords.escape(directory)} -p 5432 -c listen_addresses= -c unix_socket_permissions=0700"
+    run(pg_ctl, "-D", cluster, "-l", File.join(directory, "postgres.log"), "-o", options, "-w", "start")
+    begin
+      %w[spin_dash_ruby spin_dash_native].each do |database|
+        run(File.join(bindir, "createdb"), "-h", directory, "-p", "5432", "-U", role, database)
+      end
+      yield "host=#{directory} port=5432 user=#{role}"
+    ensure
+      run(pg_ctl, "-D", cluster, "-m", "fast", "-w", "stop")
+    end
+  end
+end
+
+road = dependency("spin-road", "ROAD_SRC")
+require File.join(road, "lib", "road", "version")
+
+spinel_root = ENV["SPINEL_ROOT"]
+spinel = spinel_root ? File.join(File.expand_path(spinel_root), "bin", "spinel") : "spinel"
+version = output(spinel, "--version")
+reported_revision = version[/\(([0-9a-f]{8,40})\)/, 1]
+abort "Expected Spinel #{Road::SPINEL}, got #{version.strip}" unless reported_revision && Road::SPINEL.start_with?(reported_revision)
+if spinel_root
+  revision = output("git", "-C", spinel_root, "rev-parse", "HEAD").strip
+  abort "Expected Spinel checkout #{Road::SPINEL}, got #{revision}" unless revision == Road::SPINEL
+end
+
+jobs = dependency("spin-jobs", "JOBS_SRC")
+kick = dependency("spin-kick", "KICK_SRC")
+off = dependency("spin-off", "SPINOFF_SRC")
+includes = [ROOT, road, jobs, kick, off].flat_map { |path| ["-I", File.join(path, "lib")] }
+signatures = [road, jobs, kick, off, ROOT].flat_map { |path| ["-I", File.join(path, "sig")] }
+run("rbs", *signatures, "validate")
+FileUtils.mkdir_p("build/test")
+
+test = "test/spin_dash_test.rb"
+native = "build/test/spin_dash_test"
+FileUtils.rm_f(native)
+expected = File.read("test/spin_dash_test.expected")
+native_flags = ["--strict-require", "--rbs", "sig", "--strict-rbs", "--cc=#{ENV.fetch("CC", "cc")} -DSP_RBS_CHECK"]
+pg_libdir = output("pg_config", "--libdir").strip
+run(spinel, *native_flags, "--link", "-L#{pg_libdir}", *includes, test, "-o", native)
+
+with_postgres do |pg|
+  with_redis do |url|
+    ruby_output = output(RbConfig.ruby, *includes, test, url, "ruby", "#{pg} dbname=spin_dash_ruby")
+    abort "Unexpected CRuby output: #{ruby_output.inspect}" unless ruby_output == expected
+
+    native_output = output(File.expand_path(native), url, "native", "#{pg} dbname=spin_dash_native")
+    abort "Unexpected native output: #{native_output.inspect}" unless native_output == expected
+    puts native_output
+  end
+end
+
+worker_server = "test/worker_threads_server.rb"
+worker_client = "test/worker_threads_client.rb"
+worker_native = "build/test/worker_threads_server"
+run(RbConfig.ruby, worker_client, RbConfig.ruby, *includes, worker_server)
+FileUtils.rm_f(worker_native)
+# Match Road’s own strict-RBS probes for the threaded server.
+run(spinel, "--no-inline-rbs", *native_flags, *includes, worker_server, "-o", worker_native)
+run(RbConfig.ruby, worker_client, File.expand_path(worker_native))
+
+artifact = "build/spin-dash.gem"
+run("gem", "build", "spin-dash.gemspec", "--output", artifact)
+package = Gem::Package.new(artifact)
+abort "Unexpected runtime dependencies" unless package.spec.runtime_dependencies.map(&:name) == ["spin-road"]
+
+Dir.mktmpdir("spin-dash-gem") do |directory|
+  package.extract_files(directory)
+  lib = File.join(directory, "lib")
+  smoke = <<~RUBY
+    require #{File.join(lib, "spin-dash").inspect}
+    require #{File.join(lib, "spin_dash").inspect}
+    abort "Loading the dashboard loaded a queue gem" if defined?(SpinJobs) || defined?(SpinKick)
+    require #{File.join(lib, "spin_dash", "jobs").inspect}
+    abort "Incorrect SpinJobs adapter load" unless defined?(SpinDash::Jobs) && defined?(SpinJobs) && !defined?(SpinKick)
+    require #{File.join(lib, "spin_dash", "kick").inspect}
+    abort "Incorrect SpinKick adapter load" unless defined?(SpinDash::Kick) && defined?(SpinKick)
+  RUBY
+  run(RbConfig.ruby, *includes.drop(2), "-e", smoke)
+end
+puts "Packaged dashboard and both opt-in adapters loaded"

@@ -1,0 +1,27 @@
+module SpinDash
+  VERSION: String
+
+  def self.setup: (untyped adapter) ?{ () -> bool } -> nil
+  def self.configured?: () -> bool
+  def self.allowed?: () -> bool
+  def self.adapter: () -> untyped
+
+  class App < ::Road
+  end
+end
+
+module SpinDash
+  LIMIT: Integer
+
+  class Job
+    attr_reader id: String
+    attr_reader key: String
+    attr_reader handler: String
+    attr_reader state: String
+    attr_reader attempts: Integer
+    attr_reader max_attempts: Integer
+    attr_reader run_at: Integer
+
+    def initialize: (untyped info) -> void
+  end
+end

@@ -1,0 +1,4 @@
+Unconfigured dashboard fails closed on every method
+SpinJobs SQLite HTTP, escaping, CSRF, state changes, and list limit passed
+SpinJobs PostgreSQL HTTP, escaping, CSRF, state changes, and list limit passed
+SpinKick nested mount, HTTP, capabilities, CSRF, and state changes passed

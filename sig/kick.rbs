@@ -1,0 +1,14 @@
+module SpinDash
+  class Kick
+    @queue: ::SpinKick::Queue?
+
+    def initialize: (?::SpinKick::Queue? queue) ?{ () -> ::SpinKick::Queue } -> void
+    def counts: () -> Hash[untyped, untyped]
+    def list_done?: () -> bool
+    def dismiss_note?: () -> bool
+    def list: (String state) -> Array[Job]
+    def info: (String id) -> Job?
+    def retry_failed: (String id) -> bool
+    def dismiss: (String id, String note) -> bool
+  end
+end
