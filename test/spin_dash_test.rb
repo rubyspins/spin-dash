@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 require "spin_dash"
 require "spin_dash/jobs"
 require "spin_dash/kick"
