@@ -11,3 +11,7 @@ group :test do
   gem "spin-kick", "~> 0.1.0"
   gem "spin-off", "~> 0.14.0"
 end
+
+group :lint do
+  gem "spin-lint", "~> 0.1", require: false
+end

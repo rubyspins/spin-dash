@@ -16,17 +16,16 @@ port = TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }
 Dir.mktmpdir("spin-dash-workers") do |directory|
   log = File.join(directory, "server.log")
   env = { "BIND" => "127.0.0.1", "PORT" => port.to_s, "THREADS" => "2", "WORKERS" => "1" }
-  pid = Process.spawn(env, *ARGV, out: log, err: [:child, :out])
+  pid = Process.spawn(env, *ARGV, out: log, err: %i[child out])
   begin
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
     loop do
-      begin
-        TCPSocket.open("127.0.0.1", port) {}
-        break
-      rescue Errno::ECONNREFUSED
-        raise "worker server failed to start" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
-        sleep 0.05
-      end
+      TCPSocket.open("127.0.0.1", port, &:close)
+      break
+    rescue Errno::ECONNREFUSED
+      raise "worker server failed to start" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep 0.05
     end
 
     denied = get(port, "x-fixture" => "denied")
@@ -44,6 +43,7 @@ Dir.mktmpdir("spin-dash-workers") do |directory|
       response["x-fixture-worker"] || raise("#{fixture} did not use a worker")
     end
     raise "requests did not use different workers" unless workers.uniq.size == fixtures.size
+
     puts "Concurrent Road workers used separate dashboard queue connections"
   rescue StandardError
     warn File.read(log)

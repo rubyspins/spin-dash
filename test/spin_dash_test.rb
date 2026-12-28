@@ -19,8 +19,8 @@ ADMIN = "X-Operator: ada"
 PRIVATE_PAYLOAD = "private-payload-marker"
 PRIVATE_ERROR = "private-exception-marker"
 UNSAFE_KEY = "<script>bad & key</script>"
-UNSAFE_HANDLER = %q(<img src=x onerror="bad">)
-QUEUES = ["pending", "running", "failed"]
+UNSAFE_HANDLER = '<img src=x onerror="bad">'
+QUEUES = %w[pending running failed]
 
 def expect(condition, message)
   raise message unless condition
@@ -33,14 +33,12 @@ def request(method, path, query = "", head = "", body = "")
   raw
 end
 
-def status(raw, code)
-  expect(raw.start_with?("HTTP/1.1 #{code} "), "expected #{code}, got #{raw.lines.first}")
-end
+def status(raw, code) = expect(raw.start_with?("HTTP/1.1 #{code} "), "expected #{code}, got #{raw.lines.first}")
 
 def field(raw, prefix)
   start = raw.index(prefix)
   expect(!start.nil?, "missing #{prefix}")
-  raw[(start + prefix.length)..-1].split("\r\n").first
+  raw[(start + prefix.length)..].split("\r\n").first
 end
 
 def credentials(detail)
@@ -59,7 +57,7 @@ end
 def follow(path, response, cookie)
   target = field(response, "location: ")
   expect(target.start_with?("?state=failed&result="), "redirect lost the current mount")
-  request("GET", path, target[1..-1], "#{ADMIN}\r\nCookie: #{cookie}")
+  request("GET", path, target[1..], "#{ADMIN}\r\nCookie: #{cookie}")
 end
 
 def seed(queue)
@@ -80,7 +78,7 @@ def check_dashboard(path, queue, id, has_done_rows)
   status(request("GET", path), 403)
   status(request("GET", path, "id=#{id}"), 403)
   status(request("HEAD", path, "id=#{id}"), 403)
-  ["retry", "dismiss"].each do |action|
+  %w[retry dismiss].each do |action|
     denied = request("POST", path, "", "Content-Type: application/x-www-form-urlencoded", "operation=#{action}&id=#{id}")
     status(denied, 403)
     expect(denied.include?("Forbidden") && !denied.include?("CSRF"), "authorization did not run first")
@@ -154,8 +152,8 @@ def check_spin_jobs(db, backend)
   begin
     SpinDash.setup(jobs_adapter)
     raise "expected ArgumentError for missing login"
-  rescue ArgumentError => error
-    expect(error.message == "SpinDash requires a login check", "wrong setup error")
+  rescue ArgumentError => e
+    expect(e.message == "SpinDash requires a login check", "wrong setup error")
   end
 
   jobs_id = seed(jobs)

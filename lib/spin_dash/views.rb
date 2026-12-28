@@ -8,7 +8,7 @@ module SpinDash
 
     def self.layout(title, selected, list_done, content)
       current = selected == "overview" ? ' aria-current="page"' : ""
-      navigation = +%(<a href="?"#{current}>Overview</a>)
+      navigation = %(<a href="?"#{current}>Overview</a>)
       LABELS.each do |state, label|
         next if state == "done" && !list_done
 
@@ -36,11 +36,11 @@ module SpinDash
       cards = +""
       LABELS.each do |state, label|
         count = Road.h(counts.fetch(state, 0))
-        if state == "done" && !list_done
-          cards << "<li>Finished total<strong>#{count}</strong></li>"
-        else
-          cards << %(<li><a href="?state=#{state}">#{label}<strong>#{count}</strong></a></li>)
-        end
+        cards << if state == "done" && !list_done
+                   "<li>Finished total<strong>#{count}</strong></li>"
+                 else
+                   %(<li><a href="?state=#{state}">#{label}<strong>#{count}</strong></a></li>)
+                 end
       end
       layout("Job queues", "overview", list_done, %(<ul class="counts">#{cards}</ul>))
     end
@@ -49,16 +49,16 @@ module SpinDash
       title = LABELS.fetch(state)
       message = notice.empty? ? "" : %(<p class="notice" role="status">#{Road.h(notice)}</p>)
       content = if jobs.empty?
-        "<p>No jobs in this queue.</p>"
-      else
-        rows = +""
-        jobs.each do |job|
-          id = Road.query_component(job.id)
-          rows << %(<li><a href="?id=#{Road.h(id)}">#{Road.h(job.key)}</a>)
-          rows << %(<span class="meta">#{Road.h(job.handler)} · #{Road.h(job.attempts)}/#{Road.h(job.max_attempts)} attempts</span></li>)
-        end
-        %(<ul class="jobs">#{rows}</ul>)
-      end
+                  "<p>No jobs in this queue.</p>"
+                else
+                  rows = +""
+                  jobs.each do |job|
+                    id = Road.query_component(job.id)
+                    rows << %(<li><a href="?id=#{Road.h(id)}">#{Road.h(job.key)}</a>)
+                    rows << %(<span class="meta">#{Road.h(job.handler)} · #{Road.h(job.attempts)}/#{Road.h(job.max_attempts)} attempts</span></li>)
+                  end
+                  %(<ul class="jobs">#{rows}</ul>)
+                end
       layout(title, state, list_done, "#{message}<p>Showing up to the first #{LIMIT} jobs.</p>#{content}")
     end
 

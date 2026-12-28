@@ -7,6 +7,7 @@ module SpinDash
   class Jobs
     def initialize(queue = nil, &provider)
       raise ArgumentError, "Pass one queue or queue provider" if queue.nil? == provider.nil?
+
       @queue = queue
       @provider = provider
     end
@@ -15,9 +16,7 @@ module SpinDash
     def list_done? = true
     def dismiss_note? = true
 
-    def list(state)
-      queue.list(state, LIMIT, reveal: false).map { |info| Job.new(info) }
-    end
+    def list(state) = queue.list(state, LIMIT, reveal: false).map { |info| Job.new(info) }
 
     def info(id)
       number = parse_id(id)

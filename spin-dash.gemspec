@@ -12,7 +12,8 @@ Gem::Specification.new do |spec|
   spec.homepage = "https://github.com/rubyspins/spin-dash"
   spec.metadata = {
     "source_code_uri" => spec.homepage,
-    "changelog_uri" => "#{spec.homepage}/blob/main/CHANGELOG.md"
+    "changelog_uri" => "#{spec.homepage}/blob/main/CHANGELOG.md",
+    "rubygems_mfa_required" => "true"
   }
   spec.required_ruby_version = ">= 3.3"
 
@@ -25,7 +26,7 @@ Gem::Specification.new do |spec|
     "spin-dash.rb",
     "spin_dash.rb",
     *Dir.glob("lib/**/*.rb", base: __dir__).sort,
-    *Dir.glob("sig/**/*.rbs", base: __dir__).sort,
+    *Dir.glob("sig/**/*.rbs", base: __dir__).sort
   ].uniq
   spec.require_paths = ["lib"]
   spec.add_dependency "spin-road", "~> 0.16.0"

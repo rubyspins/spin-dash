@@ -71,13 +71,13 @@ module SpinDash
       halt 400, "Job id is required" if id.nil? || id.empty?
 
       result = case form["operation"]
-      when "retry"
-        queue.retry_failed(id) ? "retried" : "changed"
-      when "dismiss"
-        queue.dismiss(id, form["note"].to_s) ? "dismissed" : "changed"
-      else
-        halt 400, "Unknown job operation"
-      end
+               when "retry"
+                 queue.retry_failed(id) ? "retried" : "changed"
+               when "dismiss"
+                 queue.dismiss(id, form["note"].to_s) ? "dismissed" : "changed"
+               else
+                 halt 400, "Unknown job operation"
+               end
       redirect "?state=failed&result=#{result}", 303
     end
   end

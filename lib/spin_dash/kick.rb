@@ -7,6 +7,7 @@ module SpinDash
   class Kick
     def initialize(queue = nil, &provider)
       raise ArgumentError, "Pass one queue or queue provider" if queue.nil? == provider.nil?
+
       @queue = queue
       @provider = provider
     end
