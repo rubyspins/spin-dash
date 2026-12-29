@@ -12,12 +12,28 @@ jobs:
   cruby:
     name: CRuby 4.1
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: spin_dash
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: sudo apt-get update && sudo apt-get install -y libpq-dev redis-server
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "4.1"
-      - run: set -o pipefail; ruby --enable-frozen-string-literal -Ilib test/spin_dash_test.rb | diff test/spin_dash_test.expected -
+          bundler-cache: true
+      - name: Compare the test with its snapshot
+        run: |
+          set -o pipefail
+          redis-server --port 6390 --save "" --daemonize yes
+          bundle exec ruby --enable-frozen-string-literal -Ilib test/spin_dash_test.rb redis://127.0.0.1:6390/0 ruby \
+            "host=127.0.0.1 port=5432 user=postgres password=postgres dbname=spin_dash" | diff test/spin_dash_test.expected -
 
   verify:
     runs-on: ubuntu-latest
