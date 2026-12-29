@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "28 5 * * 1" # Ruby 4.0
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   cruby:
-    name: CRuby 4.1
+    name: CRuby
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -26,7 +29,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libpq-dev redis-server
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
-          ruby-version: "4.1"
+          ruby-version: ${{ github.event_name == 'schedule' && '4.0' || '4.1' }}
           bundler-cache: true
       - name: Compare the test with its snapshot
         run: |
@@ -36,6 +39,7 @@ jobs:
             "host=127.0.0.1 port=5432 user=postgres password=postgres dbname=spin_dash" | diff test/spin_dash_test.expected -
 
   verify:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
