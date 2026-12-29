@@ -27,7 +27,7 @@ Gem::Specification.new do |spec|
     *Dir.glob("sig/**/*.rbs", base: __dir__).sort
   ].uniq
   spec.require_paths = ["lib"]
-  spec.add_dependency "spin-road", "~> 0.16.0"
+  spec.add_dependency "spin-road", ">= 0.17.1", "< 1"
   # rbs -I sig validate checks the signatures in sig/ (bin/verify runs it).
   spec.add_development_dependency "rbs", ">= 3.4", "< 5"
 end

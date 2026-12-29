@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-29
+
+- Needs Road 0.17.1 or later. 0.1.0 accepted only Road 0.16, so Bundler refused it beside a newer one.
+
 ## [0.1.0] - 2026-12-28
 
 - Mount a Road jobs dashboard behind the host’s authorization check.
