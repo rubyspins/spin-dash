@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 require "road/session"
 require_relative "spin_dash/version"
 require_relative "spin_dash/job"
