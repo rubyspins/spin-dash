@@ -1,3 +1,5 @@
+# strict: true
+
 module SpinDash
   STYLE = <<~CSS
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #162338; background: #f3f5f9; }

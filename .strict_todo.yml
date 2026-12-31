@@ -1,0 +1,20 @@
+# What strict mode would refuse in the files that are not strict yet. Written by spin-strict --todo: fix and remove, don't add.
+strict/dynamic-call lib/spin_dash.rb (top level) !=: 1
+strict/dynamic-call lib/spin_dash.rb (top level) nil?: 1
+strict/dynamic-call lib/spin_dash.rb SpinDash.allowed? ==: 1
+strict/dynamic-call lib/spin_dash/views.rb SpinDash::Views.layout ==: 2
+strict/missing-signature lib/spin_dash/views.rb SpinDash::Views.actions actions: 1
+strict/missing-signature lib/spin_dash/views.rb SpinDash::Views.detail detail: 1
+strict/missing-signature lib/spin_dash/views.rb SpinDash::Views.layout layout: 1
+strict/missing-signature lib/spin_dash/views.rb SpinDash::Views.list list: 1
+strict/missing-signature lib/spin_dash/views.rb SpinDash::Views.overview overview: 1
+strict/widened-parameter lib/spin_dash/views.rb SpinDash::Views.actions csrf: 1
+strict/widened-parameter lib/spin_dash/views.rb SpinDash::Views.detail csrf: 1
+strict/widened-parameter lib/spin_dash/views.rb SpinDash::Views.layout selected: 1
+strict/widened-parameter lib/spin_dash/views.rb SpinDash::Views.list jobs: 1
+strict/widened-parameter lib/spin_dash/views.rb SpinDash::Views.list state: 1
+strict/widened-parameter lib/spin_dash/views.rb SpinDash::Views.overview counts: 1
+strict/widened-return lib/spin_dash/jobs.rb SpinDash::Jobs#list list: 1
+strict/widened-return lib/spin_dash/jobs.rb SpinDash::Jobs#queue queue: 1
+strict/widened-return lib/spin_dash/kick.rb SpinDash::Kick#list list: 1
+strict/widened-return lib/spin_dash/kick.rb SpinDash::Kick#queue queue: 1

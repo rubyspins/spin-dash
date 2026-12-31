@@ -62,3 +62,5 @@ jobs:
           make -C "$RUNNER_TEMP/spinel" -j"$(nproc)"
           echo "SPINEL_ROOT=$RUNNER_TEMP/spinel" >> "$GITHUB_ENV"
       - run: bundle exec bin/verify
+      - name: Check strict mode
+        run: SPINEL="$SPINEL_ROOT/bin/spinel" bin/strict

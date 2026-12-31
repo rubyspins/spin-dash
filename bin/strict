@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bin/strict [option...]: refuses dynamic execution in the files that say "# strict: true" (github.com/rubyspins/spin-lint).
+cd "$(dirname "$0")/.." || exit
+includes=()
+for gem in spin-road spin-jobs spin-kick spin-off; do
+  path=$(bundle show "$gem") || exit
+  includes+=(-I "$path/lib")
+done
+# Road's own annotations are checked in Road.
+exec bundle exec spin-strict "$@" test/spin_dash_test.rb test/worker_threads_server.rb -- --no-inline-rbs "${includes[@]}"

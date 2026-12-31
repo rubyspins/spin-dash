@@ -1,3 +1,5 @@
+# strict: true
+
 module SpinDash
   LIMIT = 50
 

@@ -11,5 +11,5 @@ group :test do
 end
 
 group :lint do
-  gem "spin-lint", "~> 0.1", require: false
+  gem "spin-lint", "~> 0.3", require: false
 end
